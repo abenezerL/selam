@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Letterboxed Hunt</title>
+  <style>
+    :root{
+      --bg:#0b0e14; --card:#121826; --ink:#e6e9f2; --muted:#9aa3b2; --accent:#6ee7b7; --warn:#fca5a5;
+      --edge:#1f2937; --ok:#34d399; --bad:#ef4444; --tip:#93c5fd; --focus:#38bdf8;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      background: radial-gradient(1200px 800px at 10% 0%, #0f1525 0%, var(--bg) 50%);
+      color:var(--ink);
+    }
+    header{
+      padding:28px 20px 8px; text-align:center;
+    }
+    h1{font-size:clamp(28px,4vw,44px); margin:0 0 8px; letter-spacing:0.5px}
+    p.lede{color:var(--muted); margin:0 auto 8px; max-width:820px}
+    .container{max-width:980px; margin:0 auto; padding:18px}
+    .grid{display:grid; gap:18px; grid-template-columns: 1fr}
+    @media (min-width: 960px){ .grid{ grid-template-columns: 320px 1fr } }
+
+    .progress{
+      background:var(--card); border:1px solid var(--edge); border-radius:16px; padding:14px 16px; position:sticky; top:12px; height:max-content
+    }
+    .progress h2{font-size:16px; margin:0 0 12px; letter-spacing:.4px; color:#c7d2fe}
+    .steps{display:grid; gap:8px}
+    .step{display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:12px; border:1px solid var(--edge); background:linear-gradient(180deg, #0f172a, #0b1220)}
+    .step small{color:var(--muted)}
+    .badge{width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:12px; border:1px solid var(--edge); background:#0b1324}
+    .done .badge{background:var(--ok); color:#04210f; border-color:#0a3a21}
+    .active{outline:1.5px dashed var(--focus)}
+
+    .card{background:var(--card); border:1px solid var(--edge); border-radius:18px; overflow:hidden}
+    .card .inner{padding:20px}
+    h3{margin:0 0 8px}
+    .subtitle{color:var(--muted); margin:0 0 14px}
+    .puz-body{display:grid; gap:12px}
+    .review{background:#0c1322; border:1px dashed #23314d; border-radius:12px; padding:14px; color:#dbe4ff; font-style:italic}
+    .images{display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:10px}
+    .images img{width:100%; aspect-ratio: 4/3; object-fit:cover; border-radius:12px; border:1px solid #253046}
+
+    .answerWrap{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+    input[type="text"]{flex:1; min-width:240px; padding:12px 12px; border-radius:12px; border:1px solid #2c3a57; background:#0c1528; color:var(--ink)}
+    input[type="text"]:focus{outline:2px solid var(--focus)}
+    button{padding:10px 14px; border-radius:12px; border:1px solid #26324f; background:#0f1a30; color:var(--ink); cursor:pointer}
+    button:hover{filter:brightness(1.15)}
+    .msg{font-size:14px}
+    .msg.ok{color:var(--ok)}
+    .msg.bad{color:var(--bad)}
+    .pill{display:inline-block; padding:2px 8px; border-radius:999px; background:#0f182b; color:#c7d2fe; font-size:12px; border:1px solid #23314d}
+    .tip{background:#0b162b; color:#cfe6ff; border-color:#183356}
+    .foot{margin-top:6px; color:var(--muted); font-size:12px}
+
+    .final{border-left:3px solid var(--accent)}
+    .footer{opacity:.8; text-align:center; padding:20px; font-size:12px}
+    .kbd{display:inline-block; border:1px solid #374151; background:#0b1322; padding:1px 6px; border-radius:6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px}
+    details{background:#0c1322; border:1px dashed #26334f; border-radius:12px; padding:10px 12px}
+    details > summary {cursor:pointer}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Letterboxed Hunt</h1>
+    <p class="lede">A 10‑puzzle, movie‑themed cipher & logic adventure personalized from <span class="pill">[FRIEND'S LETTERBOXD]</span>. Solve each puzzle to unlock the next.</p>
+  </header>
+
+  <div class="container grid">
+    <aside class="progress" id="progress">
+      <h2>Progress</h2>
+      <div class="steps" id="steps"></div>
+      <div class="foot">Your progress is saved to this browser (localStorage).</div>
+      <details style="margin-top:10px">
+        <summary>Need to set or change answers?</summary>
+        <div style="margin-top:8px; display:grid; gap:8px">
+          <p class="subtitle">Use this helper to generate SHA‑256 hashes for answer keys. Replace the hashes in the script below. (This only obfuscates the answers; source code remains viewable.)</p>
+          <div class="answerWrap">
+            <input id="hashIn" type="text" placeholder="Type the correct answer here (e.g., portrait of a lady on fire)">
+            <button id="hashBtn">Hash it</button>
+          </div>
+          <code id="hashOut" class="review" style="font-style:normal; user-select:all">—</code>
+        </div>
+      </details>
+    </aside>
+
+    <main id="main"></main>
+  </div>
+
+  <footer class="footer">© Your Name — Built for a friend’s Letterboxd puzzle hunt. Host on GitHub Pages / Netlify / Vercel.</footer>
+
+  <script>
+    // ---------- Small helpers ----------
+    const $ = (q, root=document) => root.querySelector(q);
+    const el = (tag, props={}) => Object.assign(document.createElement(tag), props);
+
+    function normalizeAnswer(s){
+      return s.toLowerCase().normalize('NFKD')
+        .replace(/\p{Diacritic}/gu,'')
+        .replace(/&/g,'and')
+        .replace(/[^a-z0-9]/g,'');
+    }
+    async function sha256Hex(str){
+      const data = new TextEncoder().encode(str);
+      const hash = await crypto.subtle.digest('SHA-256', data);
+      return [...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    }
+
+    // ---------- PUZZLE DATA (edit me) ----------
+    // Replace content placeholders with your friend’s real text/images.
+    // Replace answerHash with SHA‑256 of the *normalized* answer (use helper panel to generate).
+
+    const PUZZLES = [
+      {
+        id: 1,
+        title: 'Opening Cipher',
+        subtitle: 'Acrostic in a real review',
+        body: `
+          <p>Here’s one of <strong>[Friend]</strong>’s reviews. Take the <em>first letter of each sentence</em> to reveal a film title.</p>
+          <blockquote class="review">“[Sentence 1 from her review.]<br>[Sentence 2 from her review.]<br>[Sentence 3 from her review.]<br>[Sentence 4 from her review.]”</blockquote>
+          <p class="tip pill">Answer format: exact film title</p>
+        `,
+        answerHash: 'f01d2c1a0c0f3a0a6f0000000000000000000000000000000000000000000000' // placeholder
+      },
+      {
+        id: 2,
+        title: 'Star Ratings Cipher',
+        subtitle: 'Turn stars → numbers → letters',
+        body: `
+          <p>Convert each star rating to a number (★=1, ★★=2, …, ★★★★★=5. Half‑stars round <em>up</em>), then map A=1, B=2, …</p>
+          <ul>
+            <li><em>Movie A</em> ★★★★½</li>
+            <li><em>Movie B</em> ★★★</li>
+            <li><em>Movie C</em> ★★★★★</li>
+            <li><em>Movie D</em> ★★½</li>
+          </ul>
+          <p>The letters spell a <strong>name</strong>.</p>
+          <p class="tip pill">Answer format: first or last name</p>
+        `,
+        answerHash: 'f01d2c1a0c0f3a0a6f0000000000000000000000000000000000000000000001'
+      },
+      {
+        id: 3,
+        title: 'Fake Review Acrostic',
+        subtitle: 'First words spell a title',
+        body: `
+          <p>Read this (fake) review. Take the <em>first word of each sentence</em>.</p>
+          <blockquote class="review">Sometimes I feel like this film was made just for me.<br>Hidden beneath its surface is something timeless.<br>Everyone I know should see it at least once.<br>Really unforgettable.</blockquote>
+          <p class="tip pill">Answer format: film on her watchlist</p>
+        `,
+        answerHash: 'f01d2c1a0c0f3a0a6f0000000000000000000000000000000000000000000002'
+      },
+      {
+        id: 4,
+        title: 'Poster Fragments',
+        subtitle: 'Clockwise letters from 4 five‑star films',
+        body: `
+          <p>Identify each cropped poster (top‑left → clockwise). Take the <em>first letter of each title</em>.</p>
+          <div class="images">
+            <img src="images/p4a.jpg" alt="Poster crop A (replace)">
+            <img src="images/p4b.jpg" alt="Poster crop B (replace)">
+            <img src="images/p4c.jpg" alt="Poster crop C (replace)">
+            <img src="images/p4d.jpg" alt="Poster crop D (replace)">
+          </div>
+          <p class="tip pill">Answer format: one word</p>
+        `,
+        answerHash: 'f01d2c1a0c0f3a0a6f0000000000000000000000000000000000000000000003'
+      },
+      {
+        id: 5,
+        title: 'Review Word‑Count Cipher',
+        subtitle: 'Sentence lengths → letters',
+        body: `
+          <p>From one of her longer reviews. Count <em>words per sentence</em> → map A=1, …</p>
+          <blockquote class="review">[Paste full multi‑sentence review here]</blockquote>
+          <p class="tip pill">Answer format: one word</p>
+        `,
+        answerHash: 'f01d2c1a0c0f3a0a6f0000000000000000000000000000000000000000000004'
+      },
+      {
+        id: 6,
+        title: 'Watchlist Pigpen',
+        subtitle: 'Decode, then take initials',
+        body: `
+          <p>Three watchlist titles encoded with Pigpen. Decode them, then take their initials to form an actor’s surname.</p>
+          <div class="images">
+            <img src="images/pigpen1.png" alt="Pigpen title 1">
+            <img src="images/pigpen2.png" alt="Pigpen title 2">
+            <img src="images/pigpen3.png" alt="Pigpen title 3">
+            <img src="images/pigpen_key.png" alt="(Optional) Pigpen key">
+          </div>
+          <p class="tip pill">Answer format: last name</p>
+        `,
+        answerHash: 'f01d2c1a0c0f3a0a6f0000000000000000000000000000000000000000000005'
+      },
+      {
+        id: 7,
+        title: 'Logic Grid — Ratings × Genre × Country',
+        subtitle: 'Deduce which film got ★★★★★',
+        body: `
+          <p>Use these facts about three films she reviewed:</p>
+          <ul>
+            <li>She gave <strong>★★★★★</strong> to either <em>Film A</em> or <em>Film B</em>.</li>
+            <li>The <strong>Animation</strong> was not <strong>★★★★</strong>.</li>
+            <li>The <strong>French</strong> film received the highest rating.</li>
+          </ul>
+          <p>Which film got ★★★★★?</p>
+          <p class="tip pill">Answer format: exact film title</p>
+        `,
+        answerHash: 'f01d2c1a0c0f3a0a6f0000000000000000000000000000000000000000000006'
+      },
+      {
+        id: 8,
+        title: 'Hidden Quote',
+        subtitle: 'Bold words → acrostic',
+        body: `
+          <p>Which movie is this hidden phrase from?</p>
+          <blockquote class="review">This movie was <strong>Always</strong> stunning. The director is <strong>Brilliant</strong>. The lead performance was <strong>Outstanding</strong>.</blockquote>
+          <p class="tip pill">Answer format: movie title</p>
+        `,
+        answerHash: 'f01d2c1a0c0f3a0a6f0000000000000000000000000000000000000000000007'
+      },
+      {
+        id: 9,
+        title: 'Director Cipher (Vigenère)',
+        subtitle: 'Key = one of her 4 favorites',
+        body: `
+          <p>Decode this with Vigenère. Key is the title of one of her four favorite films on Letterboxd.</p>
+          <pre class="review" style="font-style:normal">JXVRPOQ</pre>
+          <p class="tip pill">Answer format: film title</p>
+        `,
+        answerHash: 'f01d2c1a0c0f3a0a6f0000000000000000000000000000000000000000000008'
+      },
+      {
+        id: 10,
+        title: 'Finale — Meta Phrase',
+        subtitle: 'Use all 9 answers',
+        body: `
+          <p>Collect the <strong>first letter</strong> of each previous answer and rearrange to form the final phrase. Enter that phrase here.</p>
+          <p class="tip pill">Answer format: a short phrase or title</p>
+          <p class="foot">On success, a secret Letterboxd list link will appear below.</p>
+        `,
+        answerHash: 'f01d2c1a0c0f3a0a6f0000000000000000000000000000000000000000000009',
+        finaleUrl: 'https://letterboxd.com/your-hidden-list' // replace with your secret list URL
+      }
+    ];
+
+    // ---------- App logic ----------
+    const state = {
+      unlocked: JSON.parse(localStorage.getItem('lb_unlocked')||'1'), // number of puzzles unlocked (min 1)
+      answers: JSON.parse(localStorage.getItem('lb_answers')||'{}')
+    };
+    if(typeof state.unlocked !== 'number' || state.unlocked < 1) state.unlocked = 1;
+
+    function save(){
+      localStorage.setItem('lb_unlocked', JSON.stringify(state.unlocked));
+      localStorage.setItem('lb_answers', JSON.stringify(state.answers));
+    }
+
+    function render(){
+      // sidebar steps
+      const steps = $('#steps');
+      steps.innerHTML = '';
+      PUZZLES.forEach((p,i)=>{
+        const idx = i+1;
+        const step = el('div',{className:'step'+(idx<=state.unlocked?' done':'')+(idx===state.unlocked?' active':'')});
+        step.append(el('div',{className:'badge', textContent: idx<=state.unlocked?'✓':idx}));
+        const label = el('div');
+        label.innerHTML = `<div><strong>Puzzle ${idx}</strong> — ${p.title}</div><small>${p.subtitle}</small>`;
+        step.append(label);
+        steps.append(step);
+      });
+
+      // main content: current unlocked puzzle
+      const currentPuzzle = PUZZLES[state.unlocked-1];
+      const card = el('div',{className:'card'+(currentPuzzle.id===10?' final':'')});
+      const inner = el('div',{className:'inner'});
+      inner.innerHTML = `<h3>Puzzle ${currentPuzzle.id} — ${currentPuzzle.title}</h3><p class="subtitle">${currentPuzzle.subtitle}</p><div class="puz-body">${currentPuzzle.body}</div>`;
+
+      const answerWrap = el('div',{className:'answerWrap', style:'margin-top:6px'});
+      const inp = el('input',{type:'text', placeholder:'Type your answer…', autocomplete:'off'});
+      const btn = el('button',{textContent:'Check Answer'});
+      const msg = el('div',{className:'msg'});
+
+      answerWrap.append(inp, btn, msg);
+      inner.append(answerWrap);
+
+      // If final puzzle and solved, show link
+      const secret = el('div', {style:'margin-top:10px'});
+      inner.append(secret);
+
+      btn.addEventListener('click', async ()=>{
+        const guess = inp.value.trim();
+        if(!guess){ msg.textContent='Please enter an answer.'; msg.className='msg bad'; return; }
+        const norm = normalizeAnswer(guess);
+        const h = await sha256Hex(norm);
+        if(h === currentPuzzle.answerHash){
+          msg.textContent='Correct!'; msg.className='msg ok';
+          state.answers[currentPuzzle.id] = guess; // store raw answer
+          if(state.unlocked < PUZZLES.length) state.unlocked = currentPuzzle.id + 1;
+          save();
+          // finale reveal
+          if(currentPuzzle.id === 10 && currentPuzzle.finaleUrl){
+            secret.innerHTML = `<p class="subtitle">🎉 Finale unlocked:</p><p><a href="${currentPuzzle.finaleUrl}" target="_blank" rel="noopener">Open the secret Letterboxd list</a></p>`;
+          }
+          setTimeout(render, 350);
+        } else {
+          msg.textContent='Not quite. Try again!'; msg.className='msg bad';
+        }
+      });
+
+      // allow Enter to submit
+      inp.addEventListener('keydown', e=>{ if(e.key==='Enter') btn.click(); });
+
+      card.append(inner);
+      const main = $('#main');
+      main.innerHTML = '';
+      main.append(card);
+    }
+
+    // hash helper wiring
+    $('#hashBtn').addEventListener('click', async ()=>{
+      const v = $('#hashIn').value.trim();
+      if(!v){ $('#hashOut').textContent = '—'; return; }
+      const norm = normalizeAnswer(v);
+      const h = await sha256Hex(norm);
+      $('#hashOut').textContent = h + '  (of normalized: "'+norm+'")';
+    });
+
+    render();
+  </script>
+</body>
+</html>
